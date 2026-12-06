@@ -29,34 +29,21 @@ const inputName = readdirSync(inputDir)[0];
 const id = inputName.slice(0, -3);
 const data = readFileSync(`${inputDir}/${inputName}`);
 
-// Scan the bytes once, splitting on LF and counting each distinct
-// line in a Map keyed by the line's UTF-8 text. The input is valid
-// UTF-8, so the text key preserves byte equality exactly.
+// Decode the whole input once, then split on LF. V8's split returns
+// sliced strings that share the one decoded string, so no per-line
+// copy is made. The input is valid UTF-8, so the text key preserves
+// byte equality exactly, and a trailing CR is stripped only when it
+// sat directly before the LF.
+const text = data.toString("utf8");
+const parts = text.split("\n");
+if (parts.length > 0 && parts[parts.length - 1] === "") parts.pop();
 const counts = new Map<string, number>();
-let lines = 0;
 let bestLine = "";
 let bestCount = 0;
-let start = 0;
 
-for (let i = 0; i < data.length; i++) {
-  if (data[i] !== 10) continue;
-  let end = i;
-  if (end > start && data[end - 1] === 13) end--;
-  const line = data.subarray(start, end).toString("utf8");
-  lines++;
-  const n = (counts.get(line) ?? 0) + 1;
-  counts.set(line, n);
-  if (n > bestCount || (n === bestCount && Buffer.compare(Buffer.from(line), Buffer.from(bestLine)) < 0)) {
-    bestLine = line;
-    bestCount = n;
-  }
-  start = i + 1;
-}
-
-// A last line with no line break after it.
-if (start < data.length) {
-  const line = data.subarray(start).toString("utf8");
-  lines++;
+for (let i = 0; i < parts.length; i++) {
+  let line = parts[i];
+  if (line.endsWith("\r")) line = line.slice(0, -1);
   const n = (counts.get(line) ?? 0) + 1;
   counts.set(line, n);
   if (n > bestCount || (n === bestCount && Buffer.compare(Buffer.from(line), Buffer.from(bestLine)) < 0)) {
@@ -64,6 +51,7 @@ if (start < data.length) {
     bestCount = n;
   }
 }
+const lines = parts.length;
 
 mkdirSync(outputDir, { recursive: true });
 writeFileSync(`${outputDir}/${id}.out`, `${lines}\n${counts.size}\n${bestLine} ${bestCount}\n`);
